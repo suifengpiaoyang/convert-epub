@@ -11,6 +11,8 @@ import time
 import zipfile
 import os
 import argparse
+import re
+import json
 
 
 mode_map = {
@@ -40,7 +42,14 @@ def get_timestamp():
     return time.strftime('%y%m%d%H%M%S')
 
 
-def convert_epub(src, dst, converter: opencc.OpenCC):
+def convert_epub(src, dst, converter: opencc.OpenCC, custom_map: None | dict = None):
+    if custom_map:
+        # 按 key 长度降序排序，确保长词优先匹配(避免短词截断长词)
+        key = sorted(custom_map.keys(), key=len, reverse=True)
+        pattern = re.compile('|'.join(key))
+        print('已加载自定义词典映射')
+    else:
+        pattern = None
     with (
         zipfile.ZipFile(src, "r") as rzf,
         zipfile.ZipFile(
@@ -53,9 +62,14 @@ def convert_epub(src, dst, converter: opencc.OpenCC):
 
             data = rzf.read(info.filename)
             if info.filename.endswith(('.xhtml', '.opf', '.ncx')):
-                data = converter.convert(
-                    data.decode('utf-8')
-                ).encode('utf-8')
+                # 在默认的转换器之前进行自定义转换
+                data = data.decode('utf-8')
+                if pattern:
+                    data = pattern.sub(
+                        lambda m: custom_map[m.group(0)],
+                        data
+                    )
+                data = converter.convert(data).encode('utf-8')
 
             wzf.writestr(info.filename, data)
 
@@ -82,6 +96,12 @@ def main():
         '可以通过 -l 参数查看所有的转换模式'
     )
     parser.add_argument(
+        '--map',
+        metavar='FILE',
+        help='增加自定义的词典映射，在mode生效之前' +
+        '(目前支持.json和.txt格式，.txt格式的写法详见opencc项目中的字典格式)'
+    )
+    parser.add_argument(
         '-o', '--output',
         help='输出文件路径(默认自动转换文件名)'
     )
@@ -98,17 +118,29 @@ def main():
         return
     if not args.input:
         raise SystemExit('必须填写输入文件。')
+
     src = args.input.strip('"')
     src = os.path.abspath(src)
+
     if not src.endswith('.epub'):
         raise SystemExit('只接受.epub格式的文件！')
     if not os.path.exists(src):
         raise SystemExit(f'输入文件不存在：{src}')
-
     if args.mode not in mode_map:
         raise SystemExit(
             f'输入模式必须为这些模式的其中之一！\n{HELP_TEXT}'
         )
+    if args.map:
+        map_file = os.path.abspath(args.map).strip('"')
+        if not os.path.exists(map_file):
+            raise SystemExit(f'文件{map_file}不存在！')
+        if not map_file.endswith(('.txt', '.json')):
+            raise SystemExit('--map 参数当前只支持 .txt 和 .json 文件！')
+        with open(map_file, 'r', encoding='utf-8')as fl:
+            custom_map = json.load(fl)
+    else:
+        custom_map = None
+
     converter = opencc.OpenCC(args.mode + '.json')
     input_filename = os.path.basename(src)
     output_dir = os.path.dirname(src)
@@ -123,7 +155,7 @@ def main():
 
     dst = os.path.join(output_dir, output_filename)
     print(f'正在转换{input_filename}...')
-    convert_epub(src, dst, converter)
+    convert_epub(src, dst, converter, custom_map)
     print(f'{dst}转换成功。')
 
 
