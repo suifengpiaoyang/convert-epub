@@ -1,3 +1,9 @@
+## 安装相关 Python 库
+
+```
+pip install opencc
+```
+
 ## 输出帮助
 
 ```
