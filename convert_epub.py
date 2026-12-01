@@ -48,6 +48,7 @@ def convert_epub(src, dst, converter: opencc.OpenCC, custom_map: None | dict = N
         key = sorted(custom_map.keys(), key=len, reverse=True)
         pattern = re.compile('|'.join(key))
         print('已加载自定义词典映射')
+        # print(custom_map)
     else:
         pattern = None
     with (
@@ -134,10 +135,22 @@ def main():
         map_file = os.path.abspath(args.map).strip('"')
         if not os.path.exists(map_file):
             raise SystemExit(f'文件{map_file}不存在！')
-        if not map_file.endswith(('.txt', '.json')):
+        if map_file.endswith('.json'):
+            with open(map_file, 'r', encoding='utf-8')as fl:
+                custom_map = json.load(fl)
+        elif map_file.endswith('.txt'):
+            custom_map = {}
+            with open(map_file, 'r', encoding='utf-8-sig')as fl:
+                for each in fl:
+                    each = each.strip()
+                    if not each or each.startswith('#'):
+                        continue
+                    key, value = each.split('\t')
+                    if ' ' in value.strip():
+                        value = value.split(' ')[0]
+                    custom_map[key] = value
+        else:
             raise SystemExit('--map 参数当前只支持 .txt 和 .json 文件！')
-        with open(map_file, 'r', encoding='utf-8')as fl:
-            custom_map = json.load(fl)
     else:
         custom_map = None
 
