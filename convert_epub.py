@@ -42,15 +42,23 @@ def get_timestamp():
     return time.strftime('%y%m%d%H%M%S')
 
 
-def convert_epub(src, dst, converter: opencc.OpenCC, custom_map: None | dict = None):
-    if custom_map:
+def get_pattern_from_map(words_map: None | dict):
+    if words_map:
         # 按 key 长度降序排序，确保长词优先匹配(避免短词截断长词)
-        key = sorted(custom_map.keys(), key=len, reverse=True)
+        key = sorted(words_map.keys(), key=len, reverse=True)
         pattern = re.compile('|'.join(key))
-        print('已加载自定义词典映射')
-        # print(custom_map)
     else:
         pattern = None
+    return pattern
+
+
+def convert_epub(src, dst, converter: opencc.OpenCC, maps: None | dict = None):
+    apattern = get_pattern_from_map(maps['amap'])
+    bpattern = get_pattern_from_map(maps['bmap'])
+    if bpattern:
+        print('Before map enable')
+    if apattern:
+        print('After map enable.')
     with (
         zipfile.ZipFile(src, "r") as rzf,
         zipfile.ZipFile(
@@ -65,14 +73,43 @@ def convert_epub(src, dst, converter: opencc.OpenCC, custom_map: None | dict = N
             if info.filename.endswith(('.xhtml', '.opf', '.ncx')):
                 # 在默认的转换器之前进行自定义转换
                 data = data.decode('utf-8')
-                if pattern:
-                    data = pattern.sub(
-                        lambda m: custom_map[m.group(0)],
+                if bpattern:
+                    data = bpattern.sub(
+                        lambda m: maps['bmap'][m.group(0)],
                         data
                     )
-                data = converter.convert(data).encode('utf-8')
+                data = converter.convert(data)
+                if apattern:
+                    data = apattern.sub(
+                        lambda m: maps['amap'][m.group(0)],
+                        data
+                    )
+                data = data.encode('utf-8')
 
             wzf.writestr(info.filename, data)
+
+
+def read_map(file: str) -> dict:
+    map_file = os.path.abspath(file).strip('"')
+    if not os.path.exists(map_file):
+        raise SystemExit(f'文件{map_file}不存在！')
+    if map_file.endswith('.json'):
+        with open(map_file, 'r', encoding='utf-8')as fl:
+            custom_map = json.load(fl)
+    elif map_file.endswith('.txt'):
+        custom_map = {}
+        with open(map_file, 'r', encoding='utf-8-sig')as fl:
+            for each in fl:
+                each = each.strip()
+                if not each or each.startswith('#'):
+                    continue
+                key, value = each.split('\t')
+                if ' ' in value.strip():
+                    value = value.split(' ')[0]
+                custom_map[key] = value
+    else:
+        raise SystemExit('--map 参数当前只支持 .txt 和 .json 文件！')
+    return custom_map
 
 
 def main():
@@ -97,9 +134,15 @@ def main():
         '可以通过 -l 参数查看所有的转换模式'
     )
     parser.add_argument(
-        '--map',
+        '--bmap',
         metavar='FILE',
         help='增加自定义的词典映射，在mode生效之前' +
+        '(目前支持.json和.txt格式，.txt格式的写法详见opencc项目中的字典格式)'
+    )
+    parser.add_argument(
+        '--amap',
+        metavar='FILE',
+        help='增加自定义的词典映射，在mode生效之后' +
         '(目前支持.json和.txt格式，.txt格式的写法详见opencc项目中的字典格式)'
     )
     parser.add_argument(
@@ -131,28 +174,18 @@ def main():
         raise SystemExit(
             f'输入模式必须为这些模式的其中之一！\n{HELP_TEXT}'
         )
-    if args.map:
-        map_file = os.path.abspath(args.map).strip('"')
-        if not os.path.exists(map_file):
-            raise SystemExit(f'文件{map_file}不存在！')
-        if map_file.endswith('.json'):
-            with open(map_file, 'r', encoding='utf-8')as fl:
-                custom_map = json.load(fl)
-        elif map_file.endswith('.txt'):
-            custom_map = {}
-            with open(map_file, 'r', encoding='utf-8-sig')as fl:
-                for each in fl:
-                    each = each.strip()
-                    if not each or each.startswith('#'):
-                        continue
-                    key, value = each.split('\t')
-                    if ' ' in value.strip():
-                        value = value.split(' ')[0]
-                    custom_map[key] = value
-        else:
-            raise SystemExit('--map 参数当前只支持 .txt 和 .json 文件！')
+    maps = {
+        'amap': None,
+        'bmap': None
+    }
+    if args.amap:
+        maps['amap'] = read_map(args.amap)
     else:
-        custom_map = None
+        maps['amap'] = None
+    if args.bmap:
+        maps['bmap'] = read_map(args.bmap)
+    else:
+        maps['bmap'] = None
 
     converter = opencc.OpenCC(args.mode + '.json')
     input_filename = os.path.basename(src)
@@ -168,7 +201,7 @@ def main():
 
     dst = os.path.join(output_dir, output_filename)
     print(f'正在转换{input_filename}...')
-    convert_epub(src, dst, converter, custom_map)
+    convert_epub(src, dst, converter, maps)
     print(f'{dst}转换成功。')
 
 
