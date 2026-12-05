@@ -8,7 +8,7 @@ pip install opencc
 
 ```
 $ python convert_epub.py -h
-usage: convert_epub.py [-h] [-f] [-m MODE] [-o OUTPUT] [-l] [input]
+usage: convert_epub.py [-h] [-f] [-m MODE] [--bmap FILE] [--amap FILE] [-o OUTPUT] [-l] [input]
 
 epub 简繁转换工具
 
@@ -19,6 +19,8 @@ options:
   -h, --help           show this help message and exit
   -f, --force          若目标文件已存在，直接覆盖而不加时间戳(方便测试)
   -m, --mode MODE      转换模式，默认为繁体转简体(s2t)，可以通过 -l 参数查看所有的转换模式
+  --bmap FILE          增加自定义的词典映射，在mode生效之前(目前支持.json和.txt格式，.txt格式的写法详见opencc项目中的字典格式)
+  --amap FILE          增加自定义的词典映射，在mode生效之后(目前支持.json和.txt格式，.txt格式的写法详见opencc项目中的字典格式)
   -o, --output OUTPUT  输出文件路径(默认自动转换文件名)
   -l, --list           列出可以选择的模式
 ```
@@ -76,3 +78,18 @@ $ python convert_epub.py xxx.epub -m tw2s -f
 ```
 
 `-f` 这种模式，会默认使用对应的文件名，比如上面的 `tw2s` 这种模式的话，则会将 xxx.epub 转成简体，然后以对应的文件名覆盖写入到对应位置。不带时间戳！
+
+### 单词映射
+映射的单词集以每行两个词，中间加 `\t` 为基准。
+
+#### mode 转换之前
+
+```
+$ python convert_epub.py xxx.epub --bmap bmap.txt
+```
+
+#### mode 转换之后
+
+```
+$ python convert_epub.py xxx.epub --amap amap.txt
+```
