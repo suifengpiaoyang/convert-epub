@@ -137,13 +137,13 @@ def main():
         '--bmap',
         metavar='FILE',
         help='增加自定义的词典映射，在mode生效之前' +
-        '(目前支持.json和.txt格式，.txt格式格式类似：words1\twords2)'
+        '(目前支持.json和.txt格式，.txt格式格式类似：words1\\twords2)'
     )
     parser.add_argument(
         '--amap',
         metavar='FILE',
         help='增加自定义的词典映射，在mode生效之后' +
-        '(目前支持.json和.txt格式，.txt格式格式类似：words1\twords2)'
+        '(目前支持.json和.txt格式，.txt格式格式类似：words1\\twords2)'
     )
     parser.add_argument(
         '-o', '--output',
